@@ -1,6 +1,8 @@
 package com.lucasdev.turnero.security;
 
+import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.Base64;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -64,6 +66,11 @@ public class JwtService {
 	private final long expirationMinutes;
 
 	/**
+	 * Generador de números aleatorios para refresh tokens.
+	 */
+	private final SecureRandom random = new SecureRandom();
+
+	/**
 	 * Constructor que inyecta las dependencias necesarias.
 	 * 
 	 * @param encoder Bean de Spring Security para codificar JWT (configurado en SecurityConfig)
@@ -79,8 +86,22 @@ public class JwtService {
 	}
 
 	/**
+	 * Genera un refresh token aleatorio y seguro.
+	 *
+	 * <p>El refresh token es un string aleatorio codificado en Base64 URL-safe
+	 * que se usa para obtener nuevos access tokens sin requerir login nuevamente.</p>
+	 *
+	 * @return Refresh token de 32 bytes aleatorios
+	 */
+	private String generateRefreshToken() {
+		byte[] bytes = new byte[32];
+		random.nextBytes(bytes);
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+	}
+
+	/**
 	 * Genera un nuevo token JWT para el subject especificado.
-	 * 
+	 *
 	 * <p>El token contiene los siguientes claims:</p>
 	 * <ul>
 	 *   <li><b>iss</b> (issuer): Identificador de quién emitió el token</li>
@@ -88,16 +109,18 @@ public class JwtService {
 	 *   <li><b>iat</b> (issued at): Timestamp de cuándo se creó</li>
 	 *   <li><b>exp</b> (expiration): Timestamp de cuándo expira</li>
 	 *   <li><b>scope</b>: Rol/permisos del usuario (actualmente fijo a "ADMIN")</li>
+	 *   <li><b>comercioId</b>: ID del comercio al que pertenece el usuario</li>
 	 * </ul>
-	 * 
+	 *
 	 * <p><b>Nota sobre la firma:</b> La firma HMAC-SHA256 se aplica automáticamente
 	 * por el JwtEncoder usando la clave secreta configurada. No necesitamos
 	 * implementar la lógica de firma manualmente.</p>
-	 * 
+	 *
 	 * @param subject Email del usuario (será el identificador en el token)
-	 * @return TokenResponse con el token JWT generado, tipo "Bearer" y tiempo de expiración en segundos
+	 * @param comercioId ID del comercio al que pertenece el usuario
+	 * @return TokenResponse con el token JWT generado, refresh token, tipo "Bearer" y tiempo de expiración en segundos
 	 */
-	public TokenResponse issue(String subject) {
+	public TokenResponse issue(String subject, Long comercioId) {
 		Instant now = Instant.now();
 		JwtClaimsSet claims = JwtClaimsSet.builder()
 				.issuer(issuer)
@@ -105,9 +128,11 @@ public class JwtService {
 				.issuedAt(now)
 				.expiresAt(now.plusSeconds(expirationMinutes * 60))
 				.claim("scope", "ADMIN")
+				.claim("comercioId", comercioId)
 				.build();
 		JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
 		String token = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
-		return new TokenResponse(token, "Bearer", expirationMinutes * 60);
+		String refreshToken = generateRefreshToken();
+		return new TokenResponse(token, refreshToken, "Bearer", expirationMinutes * 60);
 	}
 }

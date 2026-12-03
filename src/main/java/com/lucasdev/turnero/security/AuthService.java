@@ -9,6 +9,7 @@ import com.lucasdev.turnero.dto.auth.LoginRequest;
 import com.lucasdev.turnero.dto.auth.TokenResponse;
 import com.lucasdev.turnero.error.ApiException;
 import com.lucasdev.turnero.repo.user.AppUserRepository;
+import com.lucasdev.turnero.service.redis.RedisTokenService;
 
 /**
  * Servicio de autenticación que maneja el flujo de login de usuarios.
@@ -52,17 +53,22 @@ public class AuthService {
 	/** Servicio para generar tokens JWT. */
 	private final JwtService jwtService;
 
+	/** Servicio para manejar tokens en Redis. */
+	private final RedisTokenService redisTokenService;
+
 	/**
 	 * Constructor que inyecta las dependencias necesarias.
 	 * 
 	 * @param users Repositorio de usuarios
 	 * @param passwordEncoder Encoder de contraseñas (BCrypt)
 	 * @param jwtService Servicio de generación de JWT
+	 * @param redisTokenService Servicio de tokens en Redis
 	 */
-	public AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtService jwtService) {
+	public AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtService jwtService, RedisTokenService redisTokenService) {
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtService = jwtService;
+		this.redisTokenService = redisTokenService;
 	}
 
 	/**
@@ -75,10 +81,11 @@ public class AuthService {
 	 *   <li>Si existe, verifica la contraseña usando BCrypt.matches()</li>
 	 *   <li>Si la contraseña no coincide, lanza ApiException UNAUTHORIZED</li>
 	 *   <li>Si todo es válido, genera JWT con el email como subject</li>
+	 *   <li>Guarda el refresh token en Redis</li>
 	 * </ol>
 	 * 
 	 * @param request LoginRequest con email y contraseña
-	 * @return TokenResponse con el JWT generado
+	 * @return TokenResponse con el JWT generado y refresh token
 	 * @throws ApiException Si las credenciales son inválidas (401 UNAUTHORIZED)
 	 */
 	@Transactional(readOnly = true)
@@ -88,7 +95,54 @@ public class AuthService {
 		if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
 			throw invalidCredentials();
 		}
-		return jwtService.issue(user.getEmail());
+		TokenResponse tokenResponse = jwtService.issue(user.getEmail(), user.getComercio().getId());
+		// Guardar refresh token en Redis
+		redisTokenService.saveUserRefreshToken(user.getId(), tokenResponse.refreshToken());
+		return tokenResponse;
+	}
+
+	/**
+	 * Refresca el access token usando el refresh token.
+	 * 
+	 * <p><b>Proceso de refresh:</b></p>
+	 * <ol>
+	 *   <li>Busca el usuario por email</li>
+	 *   <li>Verifica que el refresh token en Redis coincida con el proporcionado</li>
+	 *   <li>Si coincide, genera un nuevo access token y refresh token</li>
+	 *   <li>Actualiza el refresh token en Redis</li>
+	 * </ol>
+	 * 
+	 * @param email Email del usuario
+	 * @param refreshToken Refresh token actual
+	 * @return TokenResponse con nuevo access token y refresh token
+	 * @throws ApiException Si el refresh token es inválido (401 UNAUTHORIZED)
+	 */
+	@Transactional(readOnly = true)
+	public TokenResponse refreshToken(String email, String refreshToken) {
+		AppUser user = users.findByEmailIgnoreCase(email.trim())
+				.orElseThrow(this::invalidCredentials);
+		
+		String storedRefreshToken = redisTokenService.getUserRefreshToken(user.getId());
+		if (storedRefreshToken == null || !storedRefreshToken.equals(refreshToken)) {
+			throw ApiException.unauthorized("INVALID_REFRESH_TOKEN", "Refresh token inválido o expirado");
+		}
+		
+		TokenResponse tokenResponse = jwtService.issue(user.getEmail(), user.getComercio().getId());
+		// Actualizar refresh token en Redis (rotación de tokens)
+		redisTokenService.saveUserRefreshToken(user.getId(), tokenResponse.refreshToken());
+		return tokenResponse;
+	}
+
+	/**
+	 * Cierra la sesión del usuario eliminando su refresh token.
+	 * 
+	 * @param email Email del usuario
+	 */
+	@Transactional(readOnly = true)
+	public void logout(String email) {
+		AppUser user = users.findByEmailIgnoreCase(email.trim())
+				.orElseThrow(this::invalidCredentials);
+		redisTokenService.evictUserRefreshToken(user.getId());
 	}
 
 	/**
