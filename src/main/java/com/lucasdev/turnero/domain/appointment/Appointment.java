@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.lucasdev.turnero.domain.barber.Barber;
 import com.lucasdev.turnero.domain.barber.ServiceOffering;
+import com.lucasdev.turnero.domain.comercio.Comercio;
 import com.lucasdev.turnero.domain.customer.Customer;
 import com.lucasdev.turnero.domain.promotion.Promotion;
 import jakarta.persistence.Column;
@@ -48,6 +49,10 @@ public class Appointment {
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "customer_id", nullable = false)
 	private Customer customer;
+
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "comercio_id", nullable = false)
+	private Comercio comercio;
 
 	@Column(name = "starts_at", nullable = false)
 	private OffsetDateTime startsAt;

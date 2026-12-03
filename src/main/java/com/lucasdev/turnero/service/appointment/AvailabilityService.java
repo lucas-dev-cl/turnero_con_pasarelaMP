@@ -91,15 +91,15 @@ public class AvailabilityService {
 	 */
 	@Transactional(readOnly = true)
 	public AvailabilityResponse availability(Long serviceId, LocalDate from, LocalDate to, Long barberId,
-			Long excludeAppointmentId) {
+			Long excludeAppointmentId, Long comercioId) {
 		validateRange(from, to);
 
 		// Buscamos servicio activo por ID
-		ServiceOffering service = services.findActive(serviceId)
+		ServiceOffering service = services.findActive(serviceId, comercioId)
 				.orElseThrow(() -> ApiException.notFound("SERVICE_NOT_AVAILABLE", "El servicio no esta disponible"));
 
-		// Obtenemos la configuración actual
-		BusinessSettings settings = settingsService.current();
+		// Obtenemos la configuración del comercio dueño del servicio pedido
+		BusinessSettings settings = settingsService.current(comercioId);
 
 		// Obtenemos la lista de barberos que realizan este servicio
 		List<Barber> barberList = slotValidation.resolveBarbers(service, barberId);

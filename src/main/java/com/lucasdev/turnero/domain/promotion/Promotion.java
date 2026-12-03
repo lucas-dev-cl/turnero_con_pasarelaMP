@@ -1,12 +1,7 @@
 package com.lucasdev.turnero.domain.promotion;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.util.HashSet;
-import java.util.Set;
-
 import com.lucasdev.turnero.domain.barber.ServiceOffering;
+import com.lucasdev.turnero.domain.comercio.Comercio;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -19,11 +14,18 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Promocion de descuento. Las promociones no se borran: se desactivan.
@@ -66,6 +68,10 @@ public class Promotion {
 
 	@Column(nullable = false)
 	private boolean active = true;
+
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "comercio_id", nullable = false)
+	private Comercio comercio;
 
 	// Dias ISO (1 = lunes). Vacio = todos los dias
 	@ElementCollection(fetch = FetchType.LAZY)

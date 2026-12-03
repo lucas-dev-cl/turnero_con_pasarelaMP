@@ -2,11 +2,9 @@ package com.lucasdev.turnero.web.publicWeb;
 
 import java.time.LocalDate;
 
+import com.lucasdev.turnero.service.customer.CatalogService;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import com.lucasdev.turnero.dto.appointment.AvailabilityResponse;
 import com.lucasdev.turnero.service.appointment.AvailabilityService;
@@ -30,21 +28,25 @@ import com.lucasdev.turnero.service.appointment.AvailabilityService;
  * <p>Este controlador es público (no requiere autenticación JWT).</p>
  */
 @RestController
-@RequestMapping("/api/v1")
+@RequestMapping("/api/v1/{slug}")
 public class PublicAvailabilityController {
 
 	private final AvailabilityService availability;
+	private final CatalogService catalogService;
 
-	public PublicAvailabilityController(AvailabilityService availability) {
+	public PublicAvailabilityController(AvailabilityService availability, CatalogService catalogService) {
 		this.availability = availability;
+		this.catalogService = catalogService;
 	}
 
 	@GetMapping("/availability")
 	public AvailabilityResponse availability(
+			@PathVariable String slug,
 			@RequestParam Long serviceId,
 			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
 			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
 			@RequestParam(required = false) Long barberId) {
-		return availability.availability(serviceId, from, to, barberId, null);
+		Long comercioId = catalogService.requireBySlug(slug).getId();
+		return availability.availability(serviceId, from, to, barberId, null, comercioId);
 	}
 }

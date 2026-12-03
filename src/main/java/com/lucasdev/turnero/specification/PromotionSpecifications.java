@@ -18,9 +18,13 @@ public final class PromotionSpecifications {
 	private PromotionSpecifications() {
 	}
 
-	public static Specification<Promotion> withFilters(Boolean active, String term, LocalDate validOn) {
+	public static Specification<Promotion> withFilters(Boolean active, String term, LocalDate validOn,
+													   Long comercioId) {
 		return (root, query, cb) -> {
 			List<Predicate> predicates = new ArrayList<>();
+
+			// Siempre primero: acota al comercio del token
+			predicates.add(cb.equal(root.get("comercio").get("id"), comercioId));
 
 			if (active != null) {
 				predicates.add(cb.equal(root.get("active"), active));
@@ -36,4 +40,5 @@ public final class PromotionSpecifications {
 			return cb.and(predicates.toArray(new Predicate[0]));
 		};
 	}
+
 }

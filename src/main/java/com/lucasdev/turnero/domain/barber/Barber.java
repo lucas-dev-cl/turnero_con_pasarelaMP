@@ -1,5 +1,6 @@
 package com.lucasdev.turnero.domain.barber;
 
+import com.lucasdev.turnero.domain.comercio.Comercio;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -33,10 +34,13 @@ public class Barber {
 	@Column(name = "commission_pct", nullable = false, precision = 5, scale = 2)
 	private BigDecimal commissionPct = new BigDecimal("50");
 
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "comercio_id", nullable = false)
+	private Comercio comercio;
+
 	// Barber: lado inverso de la relación (LAZY por defecto)
 	@OneToMany(mappedBy = "barber")
 	private List<BarberService> assignments = new ArrayList<>();
-	// + getAssignments()
 
 	public Barber(String name) {
 		this.name = name;

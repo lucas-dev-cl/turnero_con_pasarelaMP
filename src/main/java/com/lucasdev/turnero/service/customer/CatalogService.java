@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.lucasdev.turnero.domain.comercio.Comercio;
+import com.lucasdev.turnero.repo.comercio.ComercioRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,13 +43,20 @@ public class CatalogService {
 	private final BarberRepository barbers;
 	private final BarberServiceRepository assignments;
 	private final WorkingHoursRepository workingHours;
+	private final ComercioRepository comercio;
 
 	public CatalogService(ServiceRepository services, BarberRepository barbers,
-			BarberServiceRepository assignments, WorkingHoursRepository workingHours) {
+			BarberServiceRepository assignments, WorkingHoursRepository workingHours, ComercioRepository comercio) {
 		this.services = services;
 		this.barbers = barbers;
 		this.assignments = assignments;
 		this.workingHours = workingHours;
+		this.comercio = comercio;
+	}
+
+	public Comercio requireBySlug(String slug) {
+		return comercio.findByNombreNormalized(slug)
+				.orElseThrow(() -> ApiException.notFound("COMERCIO_NOT_FOUND", "Comercio no encontrado"));
 	}
 
 	/**
@@ -56,8 +65,9 @@ public class CatalogService {
 	 * @return ServiceResponse los servicios mapeados
 	 */
 	@Transactional(readOnly = true)
-	public List<ServiceResponse> publicServices() {
-		return services.findActiveWithPromotions().stream()
+	public List<ServiceResponse> publicServices(String slug) {
+		Long comercioId = requireBySlug(slug).getId();
+		return services.findActiveWithPromotions(comercioId).stream()
 				.map(this::toPublicService)
 				.toList();
 	}
@@ -69,13 +79,19 @@ public class CatalogService {
 	 * @return
 	 */
 	@Transactional(readOnly = true)
-	public List<BarberResponse> publicBarbers(Long serviceId) {
-		List<Barber> found = serviceId == null
-				? barbers.findByActiveTrueOrderByNameAsc()
-				: assignments.findActiveBarbersForService(serviceId);
+	public List<BarberResponse> publicBarbers(String slug, Long serviceId) {
+		Long comercioId = requireBySlug(slug).getId();
+
+		List<Barber> found;
+		if (serviceId == null) {
+			found = barbers.findByComercioIdAndActiveTrueOrderByNameAsc(comercioId);
+		} else {
+			ServiceOffering service = services.findActive(serviceId, comercioId)
+					.orElseThrow(() -> ApiException.notFound("SERVICE_NOT_AVAILABLE", "El servicio no esta disponible"));
+			found = assignments.findActiveBarbersForService(service.getId());
+		}
 
 		Map<Long, List<Long>> serviceIds = activeServiceIds(found);
-
 		return found.stream()
 				.map(b -> new BarberResponse(b.getId(), b.getName(),
 						serviceIds.getOrDefault(b.getId(), List.of())))
@@ -88,9 +104,11 @@ public class CatalogService {
 	 * @return
 	 */
 	@Transactional(readOnly = true)
-	public List<AdminServiceResponse> adminServices() {
-		return services.findAllByOrderByNameAsc().stream().map(this::toAdminService).toList();
-	}
+	public List<AdminServiceResponse> adminServices(Long comercioId) {
+		return services.findAllByComercioIdOrderByNameAsc(comercioId)
+				.stream()
+				.map(this::toAdminService)
+				.toList();	}
 
 	/**
 	 * Creamos un servicio
@@ -99,8 +117,9 @@ public class CatalogService {
 	 * @return
 	 */
 	@Transactional
-	public AdminServiceResponse createService(ServiceRequest request) {
+	public AdminServiceResponse createService(ServiceRequest request, Long comercioId) {
 		ServiceOffering service = new ServiceOffering();
+		service.setComercio(comercio.getReferenceById(comercioId)); // Aplicamos el servicio al comercio correspondiente
 		apply(service, request);
 		return toAdminService(services.save(service));
 	}
@@ -113,8 +132,8 @@ public class CatalogService {
 	 * @return
 	 */
 	@Transactional
-	public AdminServiceResponse updateService(Long id, ServiceRequest request) {
-		ServiceOffering service = requireService(id);
+	public AdminServiceResponse updateService(Long id, ServiceRequest request, Long comercioId) {
+		ServiceOffering service = requireService(id, comercioId);
 		apply(service, request);
 		return toAdminService(service);
 	}
@@ -127,8 +146,8 @@ public class CatalogService {
 	 * @return
 	 */
 	@Transactional
-	public AdminServiceResponse setServiceActive(Long id, ActiveRequest request) {
-		ServiceOffering service = requireService(id);
+	public AdminServiceResponse setServiceActive(Long id, ActiveRequest request, Long comercioId) {
+		ServiceOffering service = requireService(id, comercioId);
 		service.setActive(request.active());
 		return toAdminService(service);
 	}
@@ -139,8 +158,8 @@ public class CatalogService {
 	 * @return
 	 */
 	@Transactional(readOnly = true)
-	public List<AdminBarberResponse> adminBarbers() {
-		return barbers.findAllWithServices().stream()
+	public List<AdminBarberResponse> adminBarbers(Long comercioId) {
+		return barbers.findAllWithServicesByComercioId(comercioId).stream()
 				.map(b -> toAdminBarber(b, b.getAssignments()))
 				.toList();
 	}
@@ -152,15 +171,16 @@ public class CatalogService {
 	 * @return
 	 */
 	@Transactional
-	public AdminBarberResponse createBarber(BarberRequest request) {
+	public AdminBarberResponse createBarber(BarberRequest request, Long comercioId) {
 		Barber barber = new Barber();
 		barber.setName(request.name().trim());
 		barber.setActive(request.active() == null || request.active());
+		barber.setComercio(comercio.getReferenceById(comercioId));
 		if (request.commissionPct() != null) {
 			barber.setCommissionPct(request.commissionPct());
 		}
 		barbers.save(barber);
-		applyAssignments(barber, request.services());
+		applyAssignments(barber, request.services(), comercioId);
 		return toAdminBarber(barber);
 	}
 
@@ -172,8 +192,8 @@ public class CatalogService {
 	 * @return
 	 */
 	@Transactional
-	public AdminBarberResponse updateBarber(Long id, BarberRequest request) {
-		Barber barber = requireBarber(id);
+	public AdminBarberResponse updateBarber(Long id, BarberRequest request, Long comercioId) {
+		Barber barber = requireBarber(id, comercioId);
 		barber.setName(request.name().trim());
 		if (request.active() != null) {
 			barber.setActive(request.active());
@@ -182,7 +202,7 @@ public class CatalogService {
 		if (request.commissionPct() != null) {
 			barber.setCommissionPct(request.commissionPct());
 		}
-		applyAssignments(barber, request.services());
+		applyAssignments(barber, request.services(), comercioId);
 		return toAdminBarber(barber);
 	}
 
@@ -194,8 +214,8 @@ public class CatalogService {
 	 * @return
 	 */
 	@Transactional
-	public AdminBarberResponse setBarberActive(Long id, ActiveRequest request) {
-		Barber barber = requireBarber(id);
+	public AdminBarberResponse setBarberActive(Long id, ActiveRequest request, Long comercioId) {
+		Barber barber = requireBarber(id, comercioId);
 		barber.setActive(request.active());
 		return toAdminBarber(barber);
 	}
@@ -207,8 +227,8 @@ public class CatalogService {
 	 * @return
 	 */
 	@Transactional(readOnly = true)
-	public WorkingHoursResponse workingHours(Long barberId) {
-		Barber barber = requireBarber(barberId);
+	public WorkingHoursResponse workingHours(Long barberId, Long comercioId) {
+		Barber barber = requireBarber(barberId, comercioId);
 		List<WorkingHoursResponse.Hour> hours = workingHours.findByBarberId(barber.getId()).stream()
 				.map(item -> new WorkingHoursResponse.Hour(item.getId(), item.getWeekday(), item.getStartTime(),
 						item.getEndTime()))
@@ -217,8 +237,8 @@ public class CatalogService {
 	}
 
 	@Transactional
-	public WorkingHoursResponse replaceWorkingHours(Long barberId, WorkingHoursRequest request) {
-		Barber barber = requireBarber(barberId);
+	public WorkingHoursResponse replaceWorkingHours(Long barberId, WorkingHoursRequest request, Long comercioId) {
+		Barber barber = requireBarber(barberId, comercioId);
 
 		// Validamos la fecha de finalización de la jornada con la de la iniciación
 		for (WorkingHoursRequest.Hour hour : request.hours()) {
@@ -256,18 +276,18 @@ public class CatalogService {
 		return new WorkingHoursResponse(barber.getId(), hours);
 	}
 
-	// Buscamos servicio según su ID
-	public ServiceOffering requireService(Long id) {
-		return services.findById(id)
-				.orElseThrow(() -> ApiException.notFound("SERVICE_NOT_FOUND", "El servicio no existe"));
+	// Buscamos servicio según su ID e ID de comercio
+	private ServiceOffering requireService(Long id, Long comercioId) {
+		return services.findByIdAndComercioId(id, comercioId)
+				.orElseThrow(() -> ApiException.notFound("SERVICE_NOT_FOUND", "Servicio no encontrado"));
 	}
 
-	private Map<Long, ServiceOffering> requireServices(List<BarberRequest.Assignment> requested) {
+	private Map<Long, ServiceOffering> requireServices(List<BarberRequest.Assignment> requested, Long comercioId) {
 		Set<Long> ids = requested.stream()
 				.map(BarberRequest.Assignment::serviceId)
 				.collect(Collectors.toSet());
 
-		Map<Long, ServiceOffering> found = services.findAllById(ids).stream()
+		Map<Long, ServiceOffering> found = services.findAllByIdInAndComercioId(ids, comercioId).stream()
 				.collect(Collectors.toMap(ServiceOffering::getId, Function.identity()));
 
 		if (found.size() != ids.size()) {
@@ -277,8 +297,8 @@ public class CatalogService {
 	}
 
 	// Buscamos barbero según su ID
-	public Barber requireBarber(Long id) {
-		return barbers.findById(id)
+	public Barber requireBarber(Long id, Long comercioId) {
+		return barbers.findByIdAndComercioId(id, comercioId)
 				.orElseThrow(() -> ApiException.notFound("BARBER_NOT_FOUND", "El barbero no existe"));
 	}
 
@@ -298,13 +318,13 @@ public class CatalogService {
 	 * @param barber
 	 * @param requested
 	 */
-	private void applyAssignments(Barber barber, List<BarberRequest.Assignment> requested) {
+	private void applyAssignments(Barber barber, List<BarberRequest.Assignment> requested, Long comercioId) {
 		if (requested == null) {
 			return;
 		}
 
 		// Traemos todos los servicios pedidos en UNA sola consulta
-		Map<Long, ServiceOffering> servicesById = requireServices(requested);
+		Map<Long, ServiceOffering> servicesById = requireServices(requested, comercioId);
 
 		// Traemos las asignaciones actuales del barbero en UNA consulta
 		Map<Long, BarberService> existing = new LinkedHashMap<>();

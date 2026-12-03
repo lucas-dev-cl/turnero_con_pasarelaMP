@@ -4,6 +4,8 @@ import java.net.URI;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -62,57 +64,58 @@ public class AdminCatalogController {
 	// ---------------------------------------------------------------- servicios
 
 	@GetMapping("/services")
-	public List<AdminServiceResponse> services() {
-		return catalog.adminServices();
+	public List<AdminServiceResponse> services(@AuthenticationPrincipal Jwt jwt) {
+		return catalog.adminServices(jwt.getClaim("comercioId"));
 	}
 
 	@PostMapping("/services")
-	public ResponseEntity<AdminServiceResponse> createService(@Valid @RequestBody ServiceRequest request) {
-		AdminServiceResponse created = catalog.createService(request);
+	public ResponseEntity<AdminServiceResponse> createService(@Valid @RequestBody ServiceRequest request, @AuthenticationPrincipal Jwt jwt) {
+		AdminServiceResponse created = catalog.createService(request, jwt.getClaim("comercioId"));
 		return ResponseEntity.created(URI.create("/api/v1/admin/services/" + created.id())).body(created);
 	}
 
 	@PutMapping("/services/{id}")
-	public AdminServiceResponse updateService(@PathVariable Long id, @Valid @RequestBody ServiceRequest request) {
-		return catalog.updateService(id, request);
+	public AdminServiceResponse updateService(@PathVariable Long id, @Valid @RequestBody ServiceRequest request, @AuthenticationPrincipal Jwt jwt) {
+		return catalog.updateService(id, request, jwt.getClaim("comercioId"));
 	}
 
 	@PatchMapping("/services/{id}/active")
-	public AdminServiceResponse setServiceActive(@PathVariable Long id, @Valid @RequestBody ActiveRequest request) {
-		return catalog.setServiceActive(id, request);
+	public AdminServiceResponse setServiceActive(@PathVariable Long id, @Valid @RequestBody ActiveRequest request, @AuthenticationPrincipal Jwt jwt) {
+		return catalog.setServiceActive(id, request, jwt.getClaim("comercioId"));
 	}
 
 	// ---------------------------------------------------------------- barberos
 
 	@GetMapping("/barbers")
-	public List<AdminBarberResponse> barbers() {
-		return catalog.adminBarbers();
+	public List<AdminBarberResponse> barbers(@AuthenticationPrincipal Jwt jwt) {
+		return catalog.adminBarbers(jwt.getClaim("comercioId"));
 	}
 
 	@PostMapping("/barbers")
-	public ResponseEntity<AdminBarberResponse> createBarber(@Valid @RequestBody BarberRequest request) {
-		AdminBarberResponse created = catalog.createBarber(request);
+	public ResponseEntity<AdminBarberResponse> createBarber(@Valid @RequestBody BarberRequest request, @AuthenticationPrincipal Jwt jwt) {
+		AdminBarberResponse created = catalog.createBarber(request, jwt.getClaim("comercioId"));
 		return ResponseEntity.created(URI.create("/api/v1/admin/barbers/" + created.id())).body(created);
 	}
 
 	@PutMapping("/barbers/{id}")
-	public AdminBarberResponse updateBarber(@PathVariable Long id, @Valid @RequestBody BarberRequest request) {
-		return catalog.updateBarber(id, request);
+	public AdminBarberResponse updateBarber(@PathVariable Long id, @Valid @RequestBody BarberRequest request, @AuthenticationPrincipal Jwt jwt) {
+		return catalog.updateBarber(id, request, jwt.getClaim("comercioId"));
 	}
 
 	@PatchMapping("/barbers/{id}/active")
-	public AdminBarberResponse setBarberActive(@PathVariable Long id, @Valid @RequestBody ActiveRequest request) {
-		return catalog.setBarberActive(id, request);
+	public AdminBarberResponse setBarberActive(@PathVariable Long id, @Valid @RequestBody ActiveRequest request, @AuthenticationPrincipal Jwt jwt) {
+		return catalog.setBarberActive(id, request, jwt.getClaim("comercioId"));
 	}
 
 	@GetMapping("/barbers/{id}/working-hours")
-	public WorkingHoursResponse workingHours(@PathVariable Long id) {
-		return catalog.workingHours(id);
+	public WorkingHoursResponse workingHours(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+		return catalog.workingHours(id, jwt.getClaim("comercioId"));
 	}
 
 	@PutMapping("/barbers/{id}/working-hours")
 	public WorkingHoursResponse replaceWorkingHours(@PathVariable Long id,
-			@Valid @RequestBody WorkingHoursRequest request) {
-		return catalog.replaceWorkingHours(id, request);
+			@Valid @RequestBody WorkingHoursRequest request,
+			@AuthenticationPrincipal Jwt jwt) {
+		return catalog.replaceWorkingHours(id, request, jwt.getClaim("comercioId"));
 	}
 }

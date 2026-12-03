@@ -148,14 +148,17 @@ public class SlotValidationService {
 	 * @return Lista de barberos disponibles para el servicio
 	 */
 	public List<Barber> resolveBarbers(ServiceOffering service, Long barberId) {
+		Long comercioId = service.getComercio().getId();
+
 		if (barberId == null) {
 			return assignments.findActiveBarbersForService(service.getId());
 		}
 
-		Barber barber = barbers.findById(barberId).filter(Barber::isActive)
+		Barber barber = barbers.findByIdAndComercioId(barberId, comercioId)
+				.filter(Barber::isActive)
 				.orElseThrow(() -> ApiException.notFound("BARBER_NOT_AVAILABLE", "El barbero no esta disponible"));
 
-		if (!assignments.existsActiveAssignment(barberId, service.getId())) {
+		if (!assignments.existsActiveAssignment(barber.getId(), service.getId())) {
 			throw ApiException.notFound("BARBER_NOT_AVAILABLE", "El barbero no realiza ese servicio");
 		}
 

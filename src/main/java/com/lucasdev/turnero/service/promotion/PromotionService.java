@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.lucasdev.turnero.repo.comercio.ComercioRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -36,10 +37,12 @@ public class PromotionService {
 
 	private final PromotionRepository promotions;
 	private final ServiceRepository services;
+	private final ComercioRepository comercio;
 
-	public PromotionService(PromotionRepository promotions, ServiceRepository services) {
+	public PromotionService(PromotionRepository promotions, ServiceRepository services, ComercioRepository comercio) {
 		this.promotions = promotions;
 		this.services = services;
+		this.comercio = comercio;
 	}
 
 	/**
@@ -47,18 +50,20 @@ public class PromotionService {
 	 * colecciones con join fetch, para no paginar con fetch de colecciones.
 	 */
 	@Transactional(readOnly = true)
-	public PageResponse<PromotionResponse> search(Boolean active, String q, LocalDate validOn, Pageable pageable) {
-		// Obtenemos las promociones que se buscan
-		Page<Promotion> page = promotions.findAll(PromotionSpecifications.withFilters(active, q, validOn), pageable);
+	public PageResponse<PromotionResponse> search(Boolean active, String q, LocalDate validOn,
+												  Pageable pageable, Long comercioId) {
+		// El filtro por comercio va dentro de la specification
+		Page<Promotion> page = promotions.findAll(
+				PromotionSpecifications.withFilters(active, q, validOn, comercioId), pageable);
 
 		// Obtenemos los IDs de las promociones
 		List<Long> ids = page.getContent().stream().map(Promotion::getId).toList();
 
-		// Obtenemos los detalles de las promociones según el ID (días que dura la promo y horas)
+		// Los ids ya salen de la página filtrada por comercio, así que no hace falta filtrar de nuevo
 		Map<Long, Promotion> details = ids.isEmpty()
 				? Map.of()
 				: promotions.findDetailsByIds(ids).stream()
-						.collect(Collectors.toMap(Promotion::getId, Function.identity(), (first, second) -> first));
+				.collect(Collectors.toMap(Promotion::getId, Function.identity(), (first, second) -> first));
 
 		// Se respeta el orden de la pagina
 		List<PromotionResponse> content = ids.stream()
@@ -72,39 +77,40 @@ public class PromotionService {
 	}
 
 	@Transactional(readOnly = true)
-	public PromotionResponse get(Long id) {
-		return toResponse(require(id));
+	public PromotionResponse get(Long id, Long comercioId) {
+		return toResponse(require(id, comercioId));
 	}
 
 	@Transactional
-	public PromotionResponse create(PromotionRequest request) {
-		Set<ServiceOffering> found = validate(request);
+	public PromotionResponse create(PromotionRequest request, Long comercioId) {
+		Set<ServiceOffering> found = validate(request, comercioId);
 
 		Promotion promotion = new Promotion();
+		promotion.setComercio(comercio.getReferenceById(comercioId));
 		promotion.setActive(true);
 		apply(promotion, request, found);
 		return toResponse(promotions.save(promotion));
 	}
 
 	@Transactional
-	public PromotionResponse update(Long id, PromotionRequest request) {
-		Promotion promotion = require(id);
-		Set<ServiceOffering> found = validate(request);
+	public PromotionResponse update(Long id, PromotionRequest request, Long comercioId) {
+		Promotion promotion = require(id, comercioId);
+		Set<ServiceOffering> found = validate(request, comercioId);
 		apply(promotion, request, found);
 		return toResponse(promotion);
 	}
 
 	@Transactional
-	public PromotionResponse setActive(Long id, ActiveRequest request) {
-		Promotion promotion = require(id);
+	public PromotionResponse setActive(Long id, ActiveRequest request, Long comercioId) {
+		Promotion promotion = require(id, comercioId);
 		promotion.setActive(request.active());
 		return toResponse(promotion);
 	}
 
 	// MÉTODOS PRIVADOS
 
-	private Promotion require(Long id) {
-		return promotions.findDetailById(id)
+	private Promotion require(Long id, Long comercioId) {
+		return promotions.findDetailByIdAndComercioId(id, comercioId)
 				.orElseThrow(() -> ApiException.notFound("PROMOTION_NOT_FOUND", "La promoción no existe."));
 	}
 
@@ -114,7 +120,7 @@ public class PromotionService {
 	 * @param request Datos de la promoción
 	 * @return Retornamos los servicios obtenidos
 	 */
-	private Set<ServiceOffering> validate(PromotionRequest request) {
+	private Set<ServiceOffering> validate(PromotionRequest request, Long comercioId) {
 		// Validación del horario de finalización y del porcentaje de descuento
 		if (request.endsOn().isBefore(request.startsOn())) {
 			throw invalid("la fecha de fin no puede ser anterior a la de inicio");
@@ -153,10 +159,10 @@ public class PromotionService {
 			return Set.of();
 		}
 
-		// Obtenemos los servicios según el ID de los servicios obtenidos
-		Set<ServiceOffering> found = new HashSet<>(services.findAllById(ids));
+		// Solo servicios del comercio del token
+		Set<ServiceOffering> found = new HashSet<>(services.findAllByIdInAndComercioId(ids, comercioId));
 
-		// Verificamos que estén todos los servicios
+		// Si falta alguno, o no existe o es de otro comercio: mismo error en ambos casos
 		if (found.size() != ids.size()) {
 			throw invalid("alguno de los servicios indicados no existe");
 		}

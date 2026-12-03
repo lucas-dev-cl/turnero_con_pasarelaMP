@@ -2,10 +2,7 @@ package com.lucasdev.turnero.web.publicWeb;
 
 import java.util.List;
 
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import com.lucasdev.turnero.dto.barber.BarberResponse;
 import com.lucasdev.turnero.dto.settings.BookingRulesResponse;
@@ -26,7 +23,7 @@ import com.lucasdev.turnero.service.settings.SettingsService;
  * <p>Este controlador es público (no requiere autenticación JWT).</p>
  */
 @RestController
-@RequestMapping("/api/v1")
+@RequestMapping("/api/v1/{slug}")
 public class PublicCatalogController {
 
 	private final CatalogService catalog;
@@ -38,17 +35,18 @@ public class PublicCatalogController {
 	}
 
 	@GetMapping("/services")
-	public List<ServiceResponse> services() {
-		return catalog.publicServices();
+	public List<ServiceResponse> services(@PathVariable String slug) {
+		return catalog.publicServices(slug);
 	}
 
 	@GetMapping("/barbers")
-	public List<BarberResponse> barbers(@RequestParam(required = false) Long serviceId) {
-		return catalog.publicBarbers(serviceId);
+	public List<BarberResponse> barbers(@PathVariable String slug,
+										@RequestParam(required = false) Long serviceId) {
+		return catalog.publicBarbers(slug, serviceId);
 	}
 
 	@GetMapping("/booking-rules")
-	public BookingRulesResponse bookingRules() {
-		return settings.bookingRules();
+	public BookingRulesResponse bookingRules(@PathVariable String slug) {
+		return settings.bookingRules(slug);
 	}
 }

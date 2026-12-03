@@ -11,6 +11,9 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import com.lucasdev.turnero.domain.comercio.Comercio;
+import com.lucasdev.turnero.domain.pagoMp.EstadoPago;
+import com.lucasdev.turnero.domain.pagoMp.Pago;
 import com.lucasdev.turnero.service.promotion.DiscountCalculator;
 import com.lucasdev.turnero.service.settings.SettingsService;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,6 +51,8 @@ import com.lucasdev.turnero.repo.promotion.PromotionRepository;
 import com.lucasdev.turnero.repo.barber.ServiceRepository;
 import com.lucasdev.turnero.repo.barber.TimeOffRepository;
 import com.lucasdev.turnero.repo.barber.WorkingHoursRepository;
+import com.lucasdev.turnero.repo.comercio.ComercioRepository;
+import com.lucasdev.turnero.service.comercio.ComercioAccesoService;
 import com.lucasdev.turnero.specification.AppointmentSpecifications;
 
 @Service
@@ -65,6 +70,9 @@ public class AppointmentService {
 	private final AvailabilityService availabilityService;
 	private final SlotValidationService slotValidation;
 	private final AppointmentDiscountService appointmentDiscount;
+	private final ComercioAccesoService comercioAcceso;
+	private final ComercioRepository comercios;
+	private final com.lucasdev.turnero.repo.pago.PagoRepository pagos;
 	private final ZoneId zone;
 
 	public AppointmentService(AppointmentRepository appointments, ServiceRepository services,
@@ -72,6 +80,8 @@ public class AppointmentService {
 			WorkingHoursRepository workingHours, TimeOffRepository timeOffs, PromotionRepository promotions,
 			SettingsService settingsService, AvailabilityService availabilityService,
 			SlotValidationService slotValidation, AppointmentDiscountService appointmentDiscount,
+			ComercioAccesoService comercioAcceso, ComercioRepository comercios,
+			com.lucasdev.turnero.repo.pago.PagoRepository pagos,
 			@Value("${turnero.time-zone:America/Argentina/Buenos_Aires}") String timeZone) {
 		this.appointments = appointments;
 		this.services = services;
@@ -85,6 +95,9 @@ public class AppointmentService {
 		this.availabilityService = availabilityService;
 		this.slotValidation = slotValidation;
 		this.appointmentDiscount = appointmentDiscount;
+		this.comercioAcceso = comercioAcceso;
+		this.comercios = comercios;
+		this.pagos = pagos;
 		this.zone = ZoneId.of(timeZone);
 	}
 
@@ -95,8 +108,10 @@ public class AppointmentService {
 	 * @return PublicAppointmentResponse Retornamos una response de la cita creada para el front
 	 */
 	@Transactional
-	public PublicAppointmentResponse createPublic(CreateAppointmentRequest request) {
-		return toPublic(create(request, AppointmentSource.WEB, true));
+	public PublicAppointmentResponse createPublic(String slug, CreateAppointmentRequest request) {
+		Comercio comercio = comercios.findByNombreNormalized(slug)
+				.orElseThrow(() -> ApiException.notFound("COMERCIO_NOT_FOUND", "Comercio no encontrado"));
+		return toPublic(create(request, AppointmentSource.WEB, true, comercio.getId()));
 	}
 
 	/**
@@ -123,7 +138,7 @@ public class AppointmentService {
 	public AvailabilityResponse availabilityForToken(UUID token, LocalDate from, LocalDate to, Long barberId) {
 		Appointment appointment = requireByToken(token);
 		return availabilityService.availability(appointment.getService().getId(), from, to, barberId,
-				appointment.getId());
+				appointment.getId(), appointment.getComercio().getId());
 	}
 
 	/**
@@ -139,7 +154,7 @@ public class AppointmentService {
 		if (appointment.getStatus() != AppointmentStatus.COMPLETED) {
 			throw ApiException.conflict("INVALID_STATUS_TRANSITION", "El turno ya no puede cancelarse");
 		}
-		BusinessSettings settings = settingsService.current();
+		BusinessSettings settings = settingsService.current(appointment.getComercio().getId());
 		if (OffsetDateTime.now(zone).isAfter(appointment.getStartsAt().minusMinutes(settings.getCancelNoticeMin()))) {
 			throw ApiException.conflict("CANCELLATION_WINDOW_CLOSED",
 					"Ya paso el plazo minimo para cancelar el turno");
@@ -155,12 +170,12 @@ public class AppointmentService {
 		if (appointment.getStatus() != AppointmentStatus.COMPLETED) {
 			throw ApiException.conflict("INVALID_STATUS_TRANSITION", "El turno ya no puede reprogramarse");
 		}
-		BusinessSettings settings = settingsService.current();
+		BusinessSettings settings = settingsService.current(appointment.getComercio().getId());
 		if (OffsetDateTime.now(zone).isAfter(appointment.getStartsAt().minusMinutes(settings.getCancelNoticeMin()))) {
 			throw ApiException.conflict("CANCELLATION_WINDOW_CLOSED",
 					"Ya paso el plazo minimo para reprogramar el turno");
 		}
-		applyReschedule(appointment, request, true);
+		applyReschedule(appointment, request, true, appointment.getComercio().getId());
 		return toPublic(appointment);
 	}
 
@@ -173,8 +188,8 @@ public class AppointmentService {
 	 * @return Retornamos una 'response' generada por el panel admin
 	 */
 	@Transactional
-	public AdminAppointmentResponse createAdmin(CreateAppointmentRequest request) {
-		return toAdmin(create(request, AppointmentSource.ADMIN, false));
+	public AdminAppointmentResponse createAdmin(CreateAppointmentRequest request, Long comercioId) {
+		return toAdmin(create(request, AppointmentSource.ADMIN, false, comercioId));
 	}
 
 	/**
@@ -184,10 +199,9 @@ public class AppointmentService {
 	 * @return
 	 */
 	@Transactional(readOnly = true)
-	public AdminAppointmentResponse get(Long id) {
-		return toAdmin(requireById(id));
+	public AdminAppointmentResponse get(Long id, Long comercioId) {
+		return toAdmin(requireById(id, comercioId));
 	}
-
 
 	@Transactional(readOnly = true)
 	public PageResponse<AdminAppointmentResponse> search(LocalDate from, LocalDate to, Long barberId,
@@ -224,8 +238,10 @@ public class AppointmentService {
 	}
 
 	@Transactional(readOnly = true)
-	public PageResponse<AdminAppointmentResponse> customerAppointments(Long customerId, Pageable pageable) {
-		Page<Appointment> page = appointments.findByCustomerId(customerId, pageable);
+	public PageResponse<AdminAppointmentResponse> customerAppointments(Long customerId, Pageable pageable, Long comercioId) {
+		Customer customer = customers.findByIdAndComercioId(customerId, comercioId)
+				.orElseThrow(() -> ApiException.notFound("CUSTOMER_NOT_FOUND", "Cliente no encontrado"));
+		Page<Appointment> page = appointments.findByCustomerId(customer.getId(), pageable);
 		return PageResponse.from(page.map(this::toAdmin));
 	}
 
@@ -237,8 +253,8 @@ public class AppointmentService {
 	 * @return
 	 */
 	@Transactional
-	public AdminAppointmentResponse changeStatus(Long id, ChangeStatusRequest request) {
-		Appointment appointment = requireById(id);
+	public AdminAppointmentResponse changeStatus(Long id, ChangeStatusRequest request, Long comercioId) {
+		Appointment appointment = requireById(id, comercioId);
 		AppointmentStatus target = request.status();
 		if (target == null) {
 			throw ApiException.badRequest("VALIDATION_FAILED", "El estado destino es obligatorio");
@@ -267,12 +283,12 @@ public class AppointmentService {
 	 * @return
 	 */
 	@Transactional
-	public AdminAppointmentResponse schedule(Long id, RescheduleRequest request) {
-		Appointment appointment = requireById(id);
+	public AdminAppointmentResponse schedule(Long id, RescheduleRequest request, Long comercioId) {
+		Appointment appointment = requireById(id, comercioId);
 		if (appointment.getStatus() != AppointmentStatus.COMPLETED) {
 			throw ApiException.conflict("INVALID_STATUS_TRANSITION", "Solo se reprograman turnos pendientes");
 		}
-		applyReschedule(appointment, request, false);
+		applyReschedule(appointment, request, false, comercioId);
 		return toAdmin(appointment);
 	}
 
@@ -311,16 +327,18 @@ public class AppointmentService {
 
 	// ---------------------------------------------------------------- interno
 
-	private Appointment create(CreateAppointmentRequest request, AppointmentSource source, boolean enforceWindow) {
-		ServiceOffering service = requireAvailableService(request.serviceId());
-		Barber barber = requireAvailableBarber(request.barberId());
+	private Appointment create(CreateAppointmentRequest request, AppointmentSource source,
+							   boolean enforceWindow, Long comercioId) {
+		ServiceOffering service = requireAvailableService(request.serviceId(), comercioId);
+		Barber barber = requireAvailableBarber(request.barberId(), comercioId);
 		OffsetDateTime startsAt = slotValidation.normalize(request.startsAt());
 		OffsetDateTime endsAt = validateSlot(service, barber, startsAt, enforceWindow, null);
 
-		Customer customer = resolveCustomer(request.customerName(), request.customerPhone());
+		Customer customer = resolveCustomer(request.customerName(), request.customerPhone(), comercioId);
 		ensureCustomerFree(customer.getId(), startsAt, endsAt, null);
 
 		Appointment appointment = new Appointment();
+		appointment.setComercio(comercios.getReferenceById(comercioId));
 		appointment.setService(service);
 		appointment.setBarber(barber);
 		appointment.setCustomer(customer);
@@ -345,11 +363,11 @@ public class AppointmentService {
 	 * @param request Datos que necesitamos de la reprogramación
 	 * @param enforceWindow
 	 */
-	private void applyReschedule(Appointment appointment, RescheduleRequest request, boolean enforceWindow) {
+	private void applyReschedule(Appointment appointment, RescheduleRequest request, boolean enforceWindow, Long comercioId) {
 		// Obtenemos el barbero desde el objeto de la cita
 		Barber barber = request.barberId() == null
 				? appointment.getBarber()
-				: requireAvailableBarber(request.barberId());
+				: requireAvailableBarber(request.barberId(), comercioId);
 
 		// Obtenemos las fechas que abarca la cita
 		OffsetDateTime startsAt = slotValidation.normalize(request.startsAt());
@@ -378,8 +396,8 @@ public class AppointmentService {
 	 */
 	private OffsetDateTime validateSlot(ServiceOffering service, Barber barber, OffsetDateTime startsAt,
 			boolean enforceWindow, Long excludeAppointmentId) {
-		// Obtenemos la configuración del sistema
-		BusinessSettings settings = settingsService.current();
+		// Obtenemos la configuración del comercio dueño del servicio del turno
+		BusinessSettings settings = settingsService.current(service.getComercio().getId());
 
 		// Establecemos el horario de finalización según lo que dura el servicio
 		OffsetDateTime endsAt = startsAt.plusMinutes(service.getDurationMin());
@@ -427,13 +445,13 @@ public class AppointmentService {
 		}
 	}
 
-	private Customer resolveCustomer(String name, String phone) {
+	private Customer resolveCustomer(String name, String phone, Long comercioId) {
 		// Normaliza teléfono y nombre quitando espacios sobrantes al inicio y al final
 		String normalizedPhone = phone.trim();
 		String normalizedName = name.trim();
 
 		// Busca el cliente por teléfono; si existe actualiza su nombre, o si no lo crea y guarda
-		return customers.findByPhone(normalizedPhone)
+		return customers.findByPhoneAndComercioId(normalizedPhone, comercioId)
 				.map(existing -> {
 					existing.setName(normalizedName);
 					return existing;
@@ -442,6 +460,7 @@ public class AppointmentService {
 					Customer customer = new Customer();
 					customer.setName(normalizedName);
 					customer.setPhone(normalizedPhone);
+					customer.setComercio(comercios.getReferenceById(comercioId));
 					return customers.save(customer);
 				});
 	}
@@ -456,18 +475,18 @@ public class AppointmentService {
 		}
 	}
 
-	private ServiceOffering requireAvailableService(Long id) {
-		return services.findActive(id)
+	private ServiceOffering requireAvailableService(Long id, Long comercioId) {
+		return services.findActive(id, comercioId)
 				.orElseThrow(() -> ApiException.notFound("SERVICE_NOT_AVAILABLE", "El servicio no esta disponible"));
 	}
 
-	private Barber requireAvailableBarber(Long id) {
-		return barbers.findById(id).filter(Barber::isActive)
+	private Barber requireAvailableBarber(Long id, Long comercioId) {
+		return barbers.findByIdAndComercioId(id, comercioId).filter(Barber::isActive)
 				.orElseThrow(() -> ApiException.notFound("BARBER_NOT_AVAILABLE", "El barbero no esta disponible"));
 	}
 
-	private Appointment requireById(Long id) {
-		return appointments.findWithPromotionById(id)
+	private Appointment requireById(Long id, Long comercioId) {
+		return appointments.findWithPromotionByIdAndComercioId(id, comercioId)
 				.orElseThrow(() -> ApiException.notFound("APPOINTMENT_NOT_FOUND", "El turno no existe"));
 	}
 
@@ -539,13 +558,19 @@ public class AppointmentService {
 		return appointment.getPromotion() == null ? null : appointment.getPromotion().getName();
 	}
 
+	private EstadoPago getPaymentStatus(Long appointmentId) {
+		return pagos.findByTurnoId(appointmentId)
+				.map(Pago::getEstado)
+				.orElse(null);
+	}
 
 	private PublicAppointmentResponse toPublic(Appointment appointment) {
 		return new PublicAppointmentResponse(appointment.getId(), appointment.getManageToken(),
 				appointment.getService().getId(), appointment.getService().getName(), appointment.getBarber().getId(),
 				appointment.getBarber().getName(), appointment.getCustomer().getName(), appointment.getStartsAt(),
 				appointment.getEndsAt(), appointment.getStatus(), appointment.getPrice(),
-				discountOf(appointment), finalPrice(appointment), promotionName(appointment));
+				discountOf(appointment), finalPrice(appointment), promotionName(appointment),
+				getPaymentStatus(appointment.getId()));
 	}
 
 	private AdminAppointmentResponse toAdmin(Appointment appointment) {
@@ -556,6 +581,6 @@ public class AppointmentService {
 				appointment.getEndsAt(), appointment.getStatus(), appointment.getSource(), appointment.getPrice(),
 				discountOf(appointment), finalPrice(appointment), promotionId(appointment),
 				promotionName(appointment), appointment.getDiscountReason(), appointment.getCommissionPct(),
-				appointment.getCreatedAt());
+				appointment.getCreatedAt(), getPaymentStatus(appointment.getId()));
 	}
 }

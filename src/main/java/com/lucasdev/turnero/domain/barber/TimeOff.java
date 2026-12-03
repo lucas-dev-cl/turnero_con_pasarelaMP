@@ -1,7 +1,6 @@
 package com.lucasdev.turnero.domain.barber;
 
-import java.time.OffsetDateTime;
-
+import com.lucasdev.turnero.domain.comercio.Comercio;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -14,6 +13,8 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
+import java.time.OffsetDateTime;
 
 /**
  * Tiempo libre de un barbero, es el horario en el que un barbero específico no puede atender
@@ -40,4 +41,8 @@ public class TimeOff {
 	private OffsetDateTime endsAt;
 
 	private String reason;
+
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "comercio_id", nullable = false)
+	private Comercio comercio;
 }

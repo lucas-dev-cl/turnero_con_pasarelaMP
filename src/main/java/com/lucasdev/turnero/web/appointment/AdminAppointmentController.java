@@ -8,6 +8,8 @@ import com.lucasdev.turnero.web.Pageables;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -84,8 +86,8 @@ public class AdminAppointmentController {
 	}
 
 	@GetMapping("/appointments/{id}")
-	public AdminAppointmentResponse get(@PathVariable Long id) {
-		return appointments.get(id);
+	public AdminAppointmentResponse get(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+		return appointments.get(id, jwt.getClaim("comercioId"));
 	}
 
 	@GetMapping("/availability")
@@ -94,25 +96,27 @@ public class AdminAppointmentController {
 			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
 			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
 			@RequestParam(required = false) Long barberId,
-			@RequestParam(required = false) Long excludeAppointmentId) {
-		return availability.availability(serviceId, from, to, barberId, excludeAppointmentId);
+			@RequestParam(required = false) Long excludeAppointmentId,
+			@AuthenticationPrincipal Jwt jwt) {
+		return availability.availability(serviceId, from, to, barberId, excludeAppointmentId, jwt.getClaim("comercioId"));
 	}
 
 	@PostMapping("/appointments")
-	public ResponseEntity<AdminAppointmentResponse> create(@Valid @RequestBody CreateAppointmentRequest request) {
-		AdminAppointmentResponse created = appointments.createAdmin(request);
+	public ResponseEntity<AdminAppointmentResponse> create(@Valid @RequestBody CreateAppointmentRequest request, @AuthenticationPrincipal Jwt jwt) {
+		AdminAppointmentResponse created = appointments.createAdmin(request, jwt.getClaim("comercioId"));
 		return ResponseEntity.created(URI.create("/api/v1/admin/appointments/" + created.id())).body(created);
 	}
 
 	@PatchMapping("/appointments/{id}/status")
 	public AdminAppointmentResponse changeStatus(@PathVariable Long id,
-			@Valid @RequestBody ChangeStatusRequest request) {
-		return appointments.changeStatus(id, request);
+			@Valid @RequestBody ChangeStatusRequest request,
+			@AuthenticationPrincipal Jwt jwt) {
+		return appointments.changeStatus(id, request, jwt.getClaim("comercioId"));
 	}
 
 	@PutMapping("/appointments/{id}/schedule")
-	public AdminAppointmentResponse schedule(@PathVariable Long id, @Valid @RequestBody RescheduleRequest request) {
-		return appointments.schedule(id, request);
+	public AdminAppointmentResponse schedule(@PathVariable Long id, @Valid @RequestBody RescheduleRequest request, @AuthenticationPrincipal Jwt jwt) {
+		return appointments.schedule(id, request, jwt.getClaim("comercioId"));
 	}
 
 	@PutMapping("/appointments/{id}/discount")

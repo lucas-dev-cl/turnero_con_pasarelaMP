@@ -49,9 +49,11 @@ public class PublicAppointmentController {
 		this.appointments = appointments;
 	}
 
-	@PostMapping("/appointments")
-	public ResponseEntity<PublicAppointmentResponse> create(@Valid @RequestBody CreateAppointmentRequest request) {
-		PublicAppointmentResponse created = appointments.createPublic(request);
+	@PostMapping("/public/{slug}/appointments")
+	public ResponseEntity<PublicAppointmentResponse> create(
+			@PathVariable String slug,
+			@Valid @RequestBody CreateAppointmentRequest request) {
+		PublicAppointmentResponse created = appointments.createPublic(slug, request);
 		URI location = URI.create("/api/v1/appointments/manage/" + created.manageToken());
 		return ResponseEntity.created(location).body(created);
 	}

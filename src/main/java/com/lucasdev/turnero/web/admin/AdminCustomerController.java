@@ -2,6 +2,8 @@ package com.lucasdev.turnero.web.admin;
 
 import com.lucasdev.turnero.web.Pageables;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,9 +44,10 @@ public class AdminCustomerController {
 			@RequestParam(required = false) String q,
 			@RequestParam(defaultValue = "0") Integer page,
 			@RequestParam(defaultValue = "20") Integer size,
-			@RequestParam(required = false) String sort) {
+			@RequestParam(required = false) String sort,
+			@AuthenticationPrincipal Jwt jwt) {
 		Pageable pageable = Pageables.of(page, size, sort, "name,asc");
-		return customers.search(q, pageable);
+		return customers.search(q, pageable, jwt.getClaim("comercioId"));
 	}
 
 	@GetMapping("/{id}/appointments")
@@ -52,8 +55,9 @@ public class AdminCustomerController {
 			@PathVariable Long id,
 			@RequestParam(defaultValue = "0") Integer page,
 			@RequestParam(defaultValue = "20") Integer size,
-			@RequestParam(required = false) String sort) {
+			@RequestParam(required = false) String sort,
+			@AuthenticationPrincipal Jwt jwt) {
 		Pageable pageable = Pageables.of(page, size, sort, "startsAt,desc");
-		return appointments.customerAppointments(id, pageable);
+		return appointments.customerAppointments(id, pageable, jwt.getClaim("comercioId"));
 	}
 }

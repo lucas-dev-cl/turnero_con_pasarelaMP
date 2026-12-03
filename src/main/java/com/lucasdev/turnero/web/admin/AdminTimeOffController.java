@@ -6,6 +6,8 @@ import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -50,19 +52,20 @@ public class AdminTimeOffController {
 	public List<TimeOffResponse> list(
 			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
 			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-			@RequestParam(required = false) Long barberId) {
-		return timeOffService.list(from, to, barberId);
+			@RequestParam(required = false) Long barberId,
+			@AuthenticationPrincipal Jwt jwt) {
+		return timeOffService.list(from, to, barberId, jwt.getClaim("comercioId"));
 	}
 
 	@PostMapping
-	public ResponseEntity<TimeOffResponse> create(@Valid @RequestBody TimeOffRequest request) {
-		TimeOffResponse created = timeOffService.create(request);
+	public ResponseEntity<TimeOffResponse> create(@Valid @RequestBody TimeOffRequest request, @AuthenticationPrincipal Jwt jwt) {
+		TimeOffResponse created = timeOffService.create(request, jwt.getClaim("comercioId"));
 		return ResponseEntity.created(URI.create("/api/v1/admin/time-off/" + created.id())).body(created);
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> delete(@PathVariable Long id) {
-		timeOffService.delete(id);
+	public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+		timeOffService.delete(id, jwt.getClaim("comercioId"));
 		return ResponseEntity.noContent().build();
 	}
 }

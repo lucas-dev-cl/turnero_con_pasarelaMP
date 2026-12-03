@@ -29,15 +29,16 @@ public interface PromotionRepository extends JpaRepository<Promotion, Long>, Jpa
 			select distinct p from Promotion p
 			left join fetch p.weekdays
 			left join fetch p.services
-			where p.id = :id
-			""")
-	Optional<Promotion> findDetailById(@Param("id") Long id);
-
-	@Query("""
-			select distinct p from Promotion p
-			left join fetch p.weekdays
-			left join fetch p.services
 			where p.id in :ids
 			""")
 	List<Promotion> findDetailsByIds(@Param("ids") Collection<Long> ids);
+
+	@Query("""
+       select distinct p from Promotion p
+       left join fetch p.weekdays
+       left join fetch p.services
+       where p.id = :id and p.comercio.id = :comercioId
+       """)
+	Optional<Promotion> findDetailByIdAndComercioId(@Param("id") Long id,
+													@Param("comercioId") Long comercioId);
 }

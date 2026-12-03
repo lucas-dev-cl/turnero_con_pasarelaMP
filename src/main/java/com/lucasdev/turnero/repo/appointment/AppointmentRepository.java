@@ -96,4 +96,11 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long>,
 	List<com.lucasdev.turnero.dto.barber.BarberEarningsResponse> findEarnings(
 			@Param("from") OffsetDateTime from,
 			@Param("to") OffsetDateTime to);
+
+	@Query("select a.comercio.id from Appointment a where a.id = :id")
+	Optional<Long> findComercioIdById(@Param("id") Long id);
+
+	Optional<Appointment> findWithPromotionByIdAndComercioId(Long id, Long comercioId);
+
+
 }
