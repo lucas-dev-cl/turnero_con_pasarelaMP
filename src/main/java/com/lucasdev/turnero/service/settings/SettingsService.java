@@ -12,6 +12,7 @@ import com.lucasdev.turnero.dto.settings.SettingsResponse;
 import com.lucasdev.turnero.error.ApiException;
 import com.lucasdev.turnero.repo.comercio.ComercioRepository;
 import com.lucasdev.turnero.repo.setting.BusinessSettingsRepository;
+import com.lucasdev.turnero.service.comercio.ComercioPublicoResolver;
 
 /**
  * Configuración del negocio. La tabla `business_settings` tiene una fila por
@@ -21,14 +22,17 @@ import com.lucasdev.turnero.repo.setting.BusinessSettingsRepository;
 @Service
 public class SettingsService {
 
-	private final BusinessSettingsRepository repository;
+		private final BusinessSettingsRepository repository;
 	private final ComercioRepository comercios;
+	private final ComercioPublicoResolver comerciosPublicos;
 	private final String timeZone;
 
 	public SettingsService(BusinessSettingsRepository repository, ComercioRepository comercios,
-		@Value("${turnero.time-zone:America/Argentina/Buenos_Aires}") String timeZone) {
+			ComercioPublicoResolver comerciosPublicos,
+			@Value("${turnero.time-zone:America/Argentina/Buenos_Aires}") String timeZone) {
 		this.repository = repository;
 		this.comercios = comercios;
+		this.comerciosPublicos = comerciosPublicos;
 		this.timeZone = timeZone;
 	}
 
@@ -44,10 +48,14 @@ public class SettingsService {
 						"El comercio no tiene configuracion cargada"));
 	}
 
+	/**
+	 * Reglas de reserva que consume la pagina publica del comercio.
+	 *
+	 * @param slug comercio de la URL publica (lo resuelve {@link ComercioPublicoResolver})
+	 */
 	@Transactional(readOnly = true)
 	public BookingRulesResponse bookingRules(String slug) {
-		Comercio comercio = comercios.findByNombreNormalized(slug)
-				.orElseThrow(() -> ApiException.notFound("COMERCIO_NOT_FOUND", "Comercio no encontrado"));
+		Comercio comercio = comerciosPublicos.porSlug(slug);
 		BusinessSettings settings = current(comercio.getId());
 		return new BookingRulesResponse(settings.getSlotIntervalMin(), settings.getMinNoticeMin(),
 				settings.getMaxDaysAhead(), settings.getCancelNoticeMin(), timeZone);

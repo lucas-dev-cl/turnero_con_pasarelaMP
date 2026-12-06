@@ -23,6 +23,13 @@ public class Comercio {
     @Column(nullable = false, length = 100)
     private String nombre;
 
+    /**
+     * Identificador legible de la URL publica ({@code /api/v1/{slug}/...}).
+     * Minusculas, sin acentos y con guiones; unico entre comercios.
+     */
+    @Column(nullable = false, unique = true, length = 60)
+    private String slug;
+
     @Column(name = "dueno_email", nullable = false, unique = true, length = 255)
     private String duenoEmail;
 

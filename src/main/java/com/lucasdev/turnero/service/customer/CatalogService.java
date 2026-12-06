@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 
 import com.lucasdev.turnero.domain.comercio.Comercio;
 import com.lucasdev.turnero.repo.comercio.ComercioRepository;
+import com.lucasdev.turnero.service.comercio.ComercioPublicoResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,19 +45,22 @@ public class CatalogService {
 	private final BarberServiceRepository assignments;
 	private final WorkingHoursRepository workingHours;
 	private final ComercioRepository comercio;
+	private final ComercioPublicoResolver comerciosPublicos;
 
 	public CatalogService(ServiceRepository services, BarberRepository barbers,
-			BarberServiceRepository assignments, WorkingHoursRepository workingHours, ComercioRepository comercio) {
+			BarberServiceRepository assignments, WorkingHoursRepository workingHours, ComercioRepository comercio,
+			ComercioPublicoResolver comerciosPublicos) {
 		this.services = services;
 		this.barbers = barbers;
 		this.assignments = assignments;
 		this.workingHours = workingHours;
 		this.comercio = comercio;
+		this.comerciosPublicos = comerciosPublicos;
 	}
 
+	/** Comercio dueño del slug publico (404 si no existe o esta inactivo). */
 	public Comercio requireBySlug(String slug) {
-		return comercio.findByNombreNormalized(slug)
-				.orElseThrow(() -> ApiException.notFound("COMERCIO_NOT_FOUND", "Comercio no encontrado"));
+		return comerciosPublicos.porSlug(slug);
 	}
 
 	/**

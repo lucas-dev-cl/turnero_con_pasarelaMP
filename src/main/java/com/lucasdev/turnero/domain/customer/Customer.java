@@ -15,7 +15,11 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * Cliente
+ * Cliente del comercio. La identidad es {@code UNIQUE (comercio_id, phone)}.
+ *
+ * <p>{@code email} es opcional en la base (los clientes viejos no lo tienen) y
+ * solo se completa si estaba vacio: nunca se sobreescribe con el de otra persona.
+ * Es la llave de "Ver mis turnos", por eso se guarda normalizado en minusculas.</p>
  */
 @Entity
 @Table(name = "customer")
@@ -33,6 +37,9 @@ public class Customer {
 
 	@Column(nullable = false)
 	private String phone;
+
+	@Column(length = 254)
+	private String email;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "comercio_id", nullable = false)

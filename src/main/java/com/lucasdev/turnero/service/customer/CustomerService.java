@@ -28,6 +28,6 @@ public class CustomerService {
 	public PageResponse<CustomerResponse> search(String q, Pageable pageable, Long comercioId) {
 		String term = q == null || q.isBlank() ? null : "%" + q.trim().toLowerCase() + "%";
 		return PageResponse.from(customers.search(term, pageable, comercioId)
-				.map(customer -> new CustomerResponse(customer.getId(), customer.getName(), customer.getPhone())));
+				.map(customer -> new CustomerResponse(customer.getId(), customer.getName(), customer.getPhone(), customer.getEmail())));
 	}
 }

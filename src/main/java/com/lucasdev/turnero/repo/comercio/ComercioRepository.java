@@ -16,6 +16,13 @@ public interface ComercioRepository extends JpaRepository<Comercio, Long> {
     Optional<Comercio> findByNombreNormalized(@Param("slug") String slug);
 
     /**
+     * Comercio activo dueño de un slug publico. El slug llega ya normalizado
+     * (minusculas, sin acentos, con guiones); ver
+     * {@code ComercioPublicoResolver.normalizar}.
+     */
+    Optional<Comercio> findBySlugAndActivoTrue(String slug);
+
+    /**
      * Verifica si existe un comercio con ese ID y ese dueño.
      */
     boolean existsByIdAndDuenoEmail(Long id, String duenoEmail);

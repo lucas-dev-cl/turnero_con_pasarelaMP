@@ -13,6 +13,12 @@ import com.lucasdev.turnero.domain.customer.Customer;
 
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
+	/**
+	 * Identidad del cliente dentro de un comercio: telefono normalizado.
+	 *
+	 * <p>El email no participa de la busqueda: paso de ser un dato del cliente a
+	 * ser un dato del turno ({@code appointment.contact_email}).</p>
+	 */
 	Optional<Customer> findByPhoneAndComercioId(String phone, Long comercioId);
 
 	Optional<Customer> findByIdAndComercioId(Long customerId, Long comercioId);
