@@ -43,4 +43,9 @@ public class ApiException extends RuntimeException {
 	public static ApiException unprocessable(String code, String message) {
 		return new ApiException(code, HttpStatus.valueOf(422), message);
 	}
+
+	/** Demasiados intentos sobre una accion publica (limite de pedidos de mail). */
+	public static ApiException tooManyRequests(String code, String message) {
+		return new ApiException(code, HttpStatus.TOO_MANY_REQUESTS, message);
+	}
 }

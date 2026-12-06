@@ -53,6 +53,8 @@ import com.lucasdev.turnero.repo.barber.TimeOffRepository;
 import com.lucasdev.turnero.repo.barber.WorkingHoursRepository;
 import com.lucasdev.turnero.repo.comercio.ComercioRepository;
 import com.lucasdev.turnero.service.comercio.ComercioAccesoService;
+import com.lucasdev.turnero.service.comercio.ComercioPublicoResolver;
+import com.lucasdev.turnero.service.customer.ContactNormalizer;
 import com.lucasdev.turnero.specification.AppointmentSpecifications;
 
 @Service
@@ -72,6 +74,8 @@ public class AppointmentService {
 	private final AppointmentDiscountService appointmentDiscount;
 	private final ComercioAccesoService comercioAcceso;
 	private final ComercioRepository comercios;
+	private final ComercioPublicoResolver comerciosPublicos;
+	private final ContactNormalizer contactos;
 	private final com.lucasdev.turnero.repo.pago.PagoRepository pagos;
 	private final ZoneId zone;
 
@@ -81,6 +85,7 @@ public class AppointmentService {
 			SettingsService settingsService, AvailabilityService availabilityService,
 			SlotValidationService slotValidation, AppointmentDiscountService appointmentDiscount,
 			ComercioAccesoService comercioAcceso, ComercioRepository comercios,
+			ComercioPublicoResolver comerciosPublicos, ContactNormalizer contactos,
 			com.lucasdev.turnero.repo.pago.PagoRepository pagos,
 			@Value("${turnero.time-zone:America/Argentina/Buenos_Aires}") String timeZone) {
 		this.appointments = appointments;
@@ -97,6 +102,8 @@ public class AppointmentService {
 		this.appointmentDiscount = appointmentDiscount;
 		this.comercioAcceso = comercioAcceso;
 		this.comercios = comercios;
+		this.comerciosPublicos = comerciosPublicos;
+		this.contactos = contactos;
 		this.pagos = pagos;
 		this.zone = ZoneId.of(timeZone);
 	}
@@ -109,8 +116,8 @@ public class AppointmentService {
 	 */
 	@Transactional
 	public PublicAppointmentResponse createPublic(String slug, CreateAppointmentRequest request) {
-		Comercio comercio = comercios.findByNombreNormalized(slug)
-				.orElseThrow(() -> ApiException.notFound("COMERCIO_NOT_FOUND", "Comercio no encontrado"));
+		// El comercio sale del slug publico; nunca del cuerpo del pedido.
+		Comercio comercio = comerciosPublicos.porSlug(slug);
 		return toPublic(create(request, AppointmentSource.WEB, true, comercio.getId()));
 	}
 
@@ -329,12 +336,19 @@ public class AppointmentService {
 
 	private Appointment create(CreateAppointmentRequest request, AppointmentSource source,
 							   boolean enforceWindow, Long comercioId) {
+		// El email del turno es obligatorio: es el destinatario de las confirmaciones
+		// y la llave con la que el cliente ve sus turnos.
+		String correo = contactos.email(request.customerEmail());
+		if (correo == null) {
+			throw ApiException.badRequest("VALIDATION_FAILED", "El email es obligatorio para reservar un turno");
+		}
+
 		ServiceOffering service = requireAvailableService(request.serviceId(), comercioId);
 		Barber barber = requireAvailableBarber(request.barberId(), comercioId);
 		OffsetDateTime startsAt = slotValidation.normalize(request.startsAt());
 		OffsetDateTime endsAt = validateSlot(service, barber, startsAt, enforceWindow, null);
 
-		Customer customer = resolveCustomer(request.customerName(), request.customerPhone(), comercioId);
+		Customer customer = resolveCustomer(request.customerName(), request.customerPhone(), correo, comercioId);
 		ensureCustomerFree(customer.getId(), startsAt, endsAt, null);
 
 		Appointment appointment = new Appointment();
@@ -342,6 +356,8 @@ public class AppointmentService {
 		appointment.setService(service);
 		appointment.setBarber(barber);
 		appointment.setCustomer(customer);
+		// El email vive en el turno: el mismo cliente puede reservar con otro email.
+		appointment.setContactEmail(correo);
 		appointment.setStartsAt(startsAt);
 		appointment.setEndsAt(endsAt);
 		// El turno nace pendiente: el cliente lo pidió pero todavía no se atendió ni se cobró.
@@ -445,21 +461,46 @@ public class AppointmentService {
 		}
 	}
 
-	private Customer resolveCustomer(String name, String phone, Long comercioId) {
-		// Normaliza teléfono y nombre quitando espacios sobrantes al inicio y al final
-		String normalizedPhone = phone.trim();
-		String normalizedName = name.trim();
+	/**
+	 * Busca el cliente del turno por telefono dentro del comercio y lo devuelve
+	 * listo para asociar.
+	 *
+	 * <p>La identidad del cliente es (comercio, telefono): el email ya no participa
+	 * de la busqueda porque es un dato del turno. {@code customer.email} queda como
+	 * "primer email conocido" y solo se completa cuando esta en {@code null}; nunca
+	 * se reemplaza por el de otra persona (si se pudiera, alguien reservaria con el
+	 * telefono de otro para cambiarle el destinatario).</p>
+	 *
+	 * <p>El telefono se normaliza aca (via {@link ContactNormalizer}); el email ya
+	 * llega normalizado y no nulo desde {@link #create}.</p>
+	 *
+	 * @param name       nombre informado (se guarda sin espacios sobrantes)
+	 * @param phone      telefono informado (cualquier formato)
+	 * @param email      email del turno, normalizado y no nulo
+	 * @param comercioId comercio dueño del turno
+	 * @return cliente existente o recien creado
+	 */
+	private Customer resolveCustomer(String name, String phone, String email, Long comercioId) {
+		String telefono = contactos.phone(phone);
+		if (telefono == null) {
+			throw ApiException.badRequest("VALIDATION_FAILED", "El telefono es obligatorio");
+		}
+		String nombre = name.trim();
 
-		// Busca el cliente por teléfono; si existe actualiza su nombre, o si no lo crea y guarda
-		return customers.findByPhoneAndComercioId(normalizedPhone, comercioId)
+		return customers.findByPhoneAndComercioId(telefono, comercioId)
 				.map(existing -> {
-					existing.setName(normalizedName);
+					existing.setName(nombre);
+					// Primer email conocido: solo completa si falta, jamás pisa el guardado.
+					if (existing.getEmail() == null) {
+						existing.setEmail(email);
+					}
 					return existing;
 				})
 				.orElseGet(() -> {
 					Customer customer = new Customer();
-					customer.setName(normalizedName);
-					customer.setPhone(normalizedPhone);
+					customer.setName(nombre);
+					customer.setPhone(telefono);
+					customer.setEmail(email);
 					customer.setComercio(comercios.getReferenceById(comercioId));
 					return customers.save(customer);
 				});

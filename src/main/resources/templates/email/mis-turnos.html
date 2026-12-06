@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<!--
+  Mail "Tus proximos turnos".
+  Compatibilidad Gmail/Outlook: layout de tablas, CSS inline, ancho fijo 600px,
+  fuentes del sistema, boton hecho con <a> (no <button>), preheader oculto.
+-->
+<head>
+	<meta charset="UTF-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<meta name="x-apple-disable-message-reformatting"/>
+	<title>Tus proximos turnos</title>
+</head>
+<body style="margin:0;padding:0;background-color:#efe9e0;">
+<!-- Preheader: texto de vista previa, oculto en el cuerpo. -->
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#efe9e0;"
+	 th:text="${model.preheader}">Toca "Ver detalle" para cancelar o reprogramar</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+	   style="background-color:#efe9e0;padding:24px 12px;">
+	<tr>
+		<td align="center">
+			<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"
+				   style="width:600px;max-width:600px;background-color:#ffffff;border-radius:14px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+				<!-- Encabezado -->
+				<tr>
+					<td style="background-color:#201b16;padding:24px 28px;">
+						<p style="margin:0;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#c9a227;"
+						   th:text="${model.nombreComercio}">Barberia</p>
+						<h1 style="margin:8px 0 0;font-size:24px;line-height:1.25;color:#f7f2ea;font-weight:600;">
+							Tus proximos turnos
+						</h1>
+					</td>
+				</tr>
+
+				<!-- Saludo -->
+				<tr>
+					<td style="padding:24px 28px 8px;">
+						<p style="margin:0;font-size:15px;line-height:1.6;color:#3b342c;">
+							Hola <span th:text="${model.nombreCliente}">cliente</span>, estos son los turnos que
+							tenes agendados:
+						</p>
+					</td>
+				</tr>
+
+				<!-- Una tarjeta por turno -->
+				<tr>
+					<td style="padding:8px 28px 4px;">
+						<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+							   th:each="turno : ${model.turnos}"
+							   style="margin:8px 0;border:1px solid #e4dbcf;border-radius:10px;background-color:#faf7f2;">
+							<tr>
+								<td style="padding:16px 18px;">
+									<p style="margin:0 0 4px;font-size:16px;font-weight:600;color:#201b16;">
+										<span th:text="${turno.fecha}">Lunes 10 de febrero</span>
+										&middot;
+										<span th:text="${turno.hora}">10:00</span>
+									</p>
+									<p style="margin:0;font-size:14px;line-height:1.6;color:#5c5348;">
+										<span th:text="${turno.servicio}">Corte clasico</span>
+										&middot;
+										<span th:text="${turno.barbero}">Juan</span>
+									</p>
+									<!-- Boton "a prueba de balas": <a> con padding y fondo inline. -->
+									<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;">
+										<tr>
+											<td style="border-radius:8px;background-color:#201b16;">
+												<a th:href="${turno.url}" target="_blank"
+												   style="display:inline-block;padding:10px 20px;font-size:14px;font-weight:600;color:#f7f2ea;text-decoration:none;border-radius:8px;background-color:#201b16;">
+													Ver detalle
+												</a>
+											</td>
+										</tr>
+									</table>
+								</td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+
+				<!-- Pie -->
+				<tr>
+					<td style="padding:20px 28px 28px;">
+						<p style="margin:0;font-size:13px;line-height:1.6;color:#7a7064;">
+							Desde "Ver detalle" tambien podes cancelar o reprogramar el turno.
+							Si no reconoces estos turnos, ignora este mail.
+						</p>
+					</td>
+				</tr>
+			</table>
+
+			<p style="margin:16px 0 0;font-size:11px;color:#8a8073;"
+			   th:text="${model.nombreComercio}">Barberia</p>
+		</td>
+	</tr>
+</table>
+</body>
+</html>

@@ -12,9 +12,6 @@ import java.util.Optional;
  */
 public interface ComercioRepository extends JpaRepository<Comercio, Long> {
 
-    @Query("SELECT c FROM Comercio c WHERE LOWER(REPLACE(c.nombre, ' ', '')) = LOWER(REPLACE(:slug, ' ', ''))")
-    Optional<Comercio> findByNombreNormalized(@Param("slug") String slug);
-
     /**
      * Comercio activo dueño de un slug publico. El slug llega ya normalizado
      * (minusculas, sin acentos, con guiones); ver

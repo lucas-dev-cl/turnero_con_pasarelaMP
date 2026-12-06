@@ -1,0 +1,14 @@
+Tus proximos turnos
+
+Hola [(${model.nombreCliente})], estos son los turnos que tenes agendados en [(${model.nombreComercio})]:
+
+[# th:each="turno : ${model.turnos}"]
+- [(${turno.fecha})] a las [(${turno.hora})]
+  [(${turno.servicio})] con [(${turno.barbero})]
+  Ver detalle / cancelar / reprogramar: [(${turno.url})]
+
+[/]
+[(${model.preheader})].
+Si no reconoces estos turnos, ignora este mail.
+
+[(${model.nombreComercio})]
