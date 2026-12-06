@@ -50,6 +50,21 @@ public class Appointment {
 	@JoinColumn(name = "customer_id", nullable = false)
 	private Customer customer;
 
+	/**
+	 * Email de contacto de este turno.
+	 *
+	 * <p>Es un dato del turno, no del cliente: es el destinatario de las
+	 * confirmaciones y recordatorios y la llave con la que "Ver mis turnos"
+	 * decide que turnos mostrar. Dos turnos del mismo telefono pueden tener
+	 * emails distintos y cada uno se muestra solo a su email.</p>
+	 *
+	 * <p>Se guarda normalizado (minusculas, sin espacios) porque la base exige
+	 * {@code appointment_email_lower_chk}. Es {@code null} solo en los turnos
+	 * historicos: la API lo exige al crear un turno nuevo.</p>
+	 */
+	@Column(name = "contact_email", length = 254)
+	private String contactEmail;
+
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "comercio_id", nullable = false)
 	private Comercio comercio;
@@ -86,6 +101,10 @@ public class Appointment {
 	// Copia del porcentaje del barbero al completar el turno
 	@Column(name = "commission_pct", precision = 5, scale = 2)
 	private BigDecimal commissionPct;
+
+	// Liquidacion al barbero que incluye este turno (null = pendiente de liquidar)
+	@Column(name = "payout_id")
+	private Long payoutId;
 
 	// Token para manejar el turno
 	@Column(name = "manage_token", nullable = false, unique = true)

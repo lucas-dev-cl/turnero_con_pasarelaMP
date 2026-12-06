@@ -57,7 +57,8 @@ class PublicAppointmentControllerTest extends BaseIntegrationTest {
 				barber.getId(),
 				tomorrow,
 				"Cliente Test",
-				"1199999999"
+				"1199999999",
+				"cliente@test.com"
 				);
 
 		// Act & Assert
@@ -104,7 +105,8 @@ class PublicAppointmentControllerTest extends BaseIntegrationTest {
 				barber.getId(),
 				tomorrow,
 				"Cliente Test",
-				"1199999999"
+				"1199999999",
+				"cliente@test.com"
 				);
 
 		String token = given()
@@ -154,7 +156,8 @@ class PublicAppointmentControllerTest extends BaseIntegrationTest {
 				barber.getId(),
 				futureDate,
 				"Cliente Test",
-				"1199999999"
+				"1199999999",
+				"cliente@test.com"
 				);
 
 		String token = given()
@@ -193,6 +196,7 @@ class PublicAppointmentControllerTest extends BaseIntegrationTest {
 				null,
 				null,
 				"",
+				null,
 				null);
 
 		// Act & Assert

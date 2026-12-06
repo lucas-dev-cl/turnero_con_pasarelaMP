@@ -59,7 +59,8 @@ class AdminAppointmentControllerTest extends BaseIntegrationTest {
 				barber.getId(),
 				tomorrow,
 				"Cliente Test",
-				"1199999999"
+				"1199999999",
+				"cliente@test.com"
 				);
 
 		String token = getAdminToken();
@@ -86,7 +87,8 @@ class AdminAppointmentControllerTest extends BaseIntegrationTest {
 				1L,
 				OffsetDateTime.now(),
 				"Cliente",
-				"1199999999"
+				"1199999999",
+				"cliente@test.com"
 				);
 
 		// Act & Assert
@@ -127,7 +129,8 @@ class AdminAppointmentControllerTest extends BaseIntegrationTest {
 				barber.getId(),
 				tomorrow,
 				"Cliente Test",
-				"1199999999"
+				"1199999999",
+				"cliente@test.com"
 				);
 
 		String token = getAdminToken();
@@ -180,7 +183,8 @@ class AdminAppointmentControllerTest extends BaseIntegrationTest {
 				barber.getId(),
 				tomorrow,
 				"Cliente Test",
-				"1199999999"
+				"1199999999",
+				"cliente@test.com"
 				);
 
 		String token = getAdminToken();
@@ -236,7 +240,8 @@ class AdminAppointmentControllerTest extends BaseIntegrationTest {
 				barber.getId(),
 				tomorrow,
 				"Cliente Test",
-				"1199999999"
+				"1199999999",
+				"cliente@test.com"
 				);
 
 		String token = getAdminToken();
