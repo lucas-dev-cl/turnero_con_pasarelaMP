@@ -72,7 +72,7 @@ public class PagoService {
             pagos.save(pago);
         }
 
-        OrderCreada order = pasarela.crearOrder(pago, datos.emailCliente(), datos.nombreServicio(), datos.nombreBarbero());
+        OrderCreada order = pasarela.crearOrder(pago, datos.emailCliente(), datos.nombreComercio(), datos.nombreServicio(), datos.nombreBarbero());
         pago.asignarOrder(order.orderId(), order.checkoutUrl());
         pagos.save(pago);
         return new IniciarPagoResponse(order.checkoutUrl());

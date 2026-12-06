@@ -12,11 +12,12 @@ public interface PasarelaPago {
      *
      * @param pago         pago pendiente ya guardado
      * @param emailCliente email del que paga
+     * @param nombreComercio nombre del comercio
      * @param nombreServicio nombre del servicio a cobrar
      * @param nombreBarbero nombre del barbero que atenderá
      * @return id y URL de la order
      */
-    OrderCreada crearOrder(Pago pago, String emailCliente, String nombreServicio, String nombreBarbero);
+    OrderCreada crearOrder(Pago pago, String emailCliente, String nombreComercio, String nombreServicio, String nombreBarbero);
 
     /**
      * Consulta el estado real de una order.

@@ -15,6 +15,7 @@ import reactor.core.publisher.Mono;
 
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.util.List;
 
 /** Implementación de {@link PasarelaPago} con la API de Orders de Mercado Pago. es la que le habla a MP para cobrar. Tiene dos operaciones: crearOrder y consultarEstado*/
 @Component
@@ -39,13 +40,21 @@ public class MercadoPagoPasarela implements PasarelaPago {
      *
      * @param pago         pago pendiente ya guardado
      * @param emailCliente email del que paga
+     * @param nombreComercio nombre del comercio
      * @param nombreServicio nombre del servicio a cobrar
      * @param nombreBarbero nombre del barbero que atenderá
      * @return
      */
     @Override
-    public OrderCreada crearOrder(Pago pago, String emailCliente, String nombreServicio, String nombreBarbero) {
+    public OrderCreada crearOrder(Pago pago, String emailCliente, String nombreComercio, String nombreServicio, String nombreBarbero) {
         String montoStr = pago.getMonto().setScale(2, RoundingMode.HALF_UP).toPlainString();
+
+        var item = new MercadoPagoOrderRequest.Item(
+                nombreComercio,
+                String.format("%s con %s", nombreServicio, nombreBarbero),
+                1,
+                montoStr
+        );
 
         MercadoPagoOrderRequest body = new MercadoPagoOrderRequest(
                 "online",
@@ -55,8 +64,10 @@ public class MercadoPagoPasarela implements PasarelaPago {
                 new MercadoPagoOrderRequest.Payer(emailCliente),
                 new MercadoPagoOrderRequest.Config(
                         new MercadoPagoOrderRequest.Online(
-                                props.successUrl(), props.failureUrl(), props.pendingUrl())
-                ));
+                                props.successUrl(), props.failureUrl(), props.pendingUrl(), "approved")
+                ),
+                List.of(item)
+        );
 
         String token = tokens.obtenerToken(pago.getTurnoId(), props.usarTokenLocal());
 

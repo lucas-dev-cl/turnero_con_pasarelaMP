@@ -43,7 +43,7 @@ public class TurnoCobroService implements TurnoCobro {
         }
         // Customer todavia no guarda email: se usa el del comercio como pagador.
         return new DatosCobro(monto, turno.getComercio().getDuenoEmail(), turno.getComercio().getId(),
-                turno.getService().getName(), turno.getBarber().getName());
+                turno.getComercio().getNombre(), turno.getService().getName(), turno.getBarber().getName());
     }
 
     @Override
