@@ -26,6 +26,10 @@ dependencies {
 	// WebClient (Spring Boot 4 lo separo de WebFlux: el starter de webflux ya no autoconfigura el cliente)
 	implementation 'org.springframework.boot:spring-boot-starter-webclient'
 
+	// Mails: envio por SMTP y plantillas Thymeleaf (HTML + texto plano)
+	implementation 'org.springframework.boot:spring-boot-starter-mail'
+	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+
 	// Persistencia, seguridad y migraciones
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
